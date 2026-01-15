@@ -1,0 +1,17 @@
+[
+    {
+        "op": "replace",
+        "path": "/frontend/src/stores/healthStore.ts",
+        "content": "Updated default deviceId"
+    },
+    {
+        "op": "replace",
+        "path": "/frontend/src/lib/api.ts",
+        "content": "Updated API to fetch real data"
+    },
+    {
+        "op": "add",
+        "path": "/backend/scripts/simulate_device.py",
+        "content": "Added simulation script"
+    }
+]

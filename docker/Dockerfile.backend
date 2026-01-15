@@ -1,0 +1,61 @@
+# ============================================================================
+# Backend Dockerfile - Multi-Stage Build
+# Optimized for minimal image size (<500MB) and M3 efficiency
+# ============================================================================
+
+# Stage 1: Builder
+# Using UV for fast, reproducible dependency installation
+FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim AS builder
+
+WORKDIR /app
+
+# Copy dependency files first (better cache utilization)
+COPY pyproject.toml ./
+
+# Install dependencies with UV
+# --no-dev: Skip dev dependencies for smaller image
+# --compile-bytecode: Precompile for faster startup
+RUN uv sync --frozen --no-dev --compile-bytecode
+
+# Copy source code
+COPY backend/src ./src
+COPY backend/tests ./tests
+
+# ============================================================================
+# Stage 2: Runtime
+# Minimal runtime image with only necessary files
+# ============================================================================
+FROM python:3.11-slim-bookworm AS runtime
+
+WORKDIR /app
+
+# Create non-root user for security
+RUN groupadd --gid 1000 app && \
+    useradd --uid 1000 --gid 1000 --create-home app && \
+    chown -R app:app /app
+
+# Copy virtual environment from builder
+COPY --from=builder --chown=app:app /app/.venv /app/.venv
+
+# Copy application source
+COPY --from=builder --chown=app:app /app/src ./src
+
+# Set environment
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# Switch to non-root user
+USER app
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+
+# Expose port
+EXPOSE 8000
+
+# Run with uvicorn
+# - workers: Auto-scaled based on CPU (for M3, typically 4)
+# - limit-concurrency: Memory optimization for 8GB
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--limit-concurrency", "100"]
